@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>跑酷游戏测试</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        #game-container {
+            border: 2px solid #fff;
+        }
+        
+        #debug-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-family: monospace;
+            font-size: 14px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 5px;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+    <div id="debug-info">
+        <div>游戏状态: <span id="game-status">初始化中...</span></div>
+        <div>角色位置: <span id="player-pos">未知</span></div>
+        <div>纹理状态: <span id="texture-status">加载中...</span></div>
+    </div>
+    
+    <div id="game-container"></div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+    
+    <script>
+        // 简化的测试场景
+        class TestScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'TestScene' });
+                this.player = null;
+            }
+            
+            preload() {
+                // 创建简单的彩色纹理
+                this.createTextures();
+                document.getElementById('texture-status').textContent = '纹理创建完成';
+            }
+            
+            createTextures() {
+                // 创建玩家纹理
+                const graphics = this.add.graphics();
+                graphics.fillStyle(0xFF0000);
+                graphics.fillRect(0, 0, 32, 48);
+                graphics.fillStyle(0x00FF00);
+                graphics.fillRect(8, 16, 16, 20);
+                graphics.generateTexture('player', 32, 48);
+                graphics.destroy();
+                
+                // 创建地面纹理
+                const groundGraphics = this.add.graphics();
+                groundGraphics.fillStyle(0x8B4513);
+                groundGraphics.fillRect(0, 0, 100, 100);
+                groundGraphics.generateTexture('ground', 100, 100);
+                groundGraphics.destroy();
+            }
+            
+            create() {
+                const { width, height } = this.cameras.main;
+                
+                // 创建背景
+                this.add.rectangle(width/2, height/2, width, height, 0x87CEEB);
+                
+                // 创建地面
+                for (let x = 0; x < width + 200; x += 100) {
+                    this.add.image(x, height - 50, 'ground');
+                }
+                
+                // 创建玩家
+                this.player = this.physics.add.sprite(200, height - 200, 'player');
+                this.player.setDepth(100);
+                this.player.body.setGravityY(300);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // 添加控制
+                this.cursors = this.input.keyboard.createCursorKeys();
+                
+                // 更新状态显示
+                document.getElementById('game-status').textContent = '游戏运行中';
+                this.updateDebugInfo();
+                
+                console.log('TestScene created. Player info:', {
+                    x: this.player.x,
+                    y: this.player.y,
+                    visible: this.player.visible,
+                    texture: this.player.texture.key
+                });
+            }
+            
+            update() {
+                if (!this.player) return;
+                
+                // 简单的移动控制
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                } else {
+                    this.player.body.setVelocityX(0);
+                }
+                
+                if (this.cursors.up.isDown && this.player.body.touching.down) {
+                    this.player.body.setVelocityY(-400);
+                }
+                
+                // 每30帧更新一次调试信息
+                if (this.game.loop.frame % 30 === 0) {
+                    this.updateDebugInfo();
+                }
+            }
+            
+            updateDebugInfo() {
+                if (this.player) {
+                    document.getElementById('player-pos').textContent = 
+                        `X: ${Math.round(this.player.x)}, Y: ${Math.round(this.player.y)}`;
+                }
+            }
+        }
+        
+        // 游戏配置
+        const config = {
+            type: Phaser.AUTO,
+            width: 800,
+            height: 600,
+            parent: 'game-container',
+            backgroundColor: '#000',
+            physics: {
+                default: 'arcade',
+                arcade: {
+                    gravity: { y: 300 },
+                    debug: true // 启用调试模式以查看碰撞框
+                }
+            },
+            scene: TestScene
+        };
+        
+        // 启动游戏
+        const game = new Phaser.Game(config);
+        
+        console.log('Test game initialized');
+    </script>
+</body>
+</html>

@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>跑酷冒险 - Parkour Adventure</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #87CEEB, #FFB6C1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+        }
+        
+        #game-container {
+            border: 3px solid #333;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            background: linear-gradient(135deg, #87CEEB, #FFB6C1); /* 与主背景一致 */
+        }
+        
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1000;
+        }
+        
+        .ui-element {
+            pointer-events: all;
+            position: absolute;
+        }
+        
+        #start-menu {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(135, 206, 235, 0.95), rgba(255, 182, 193, 0.95));
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+        
+        .menu-title {
+            font-size: 48px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+            color: #FFD700; /* 后备颜色，用于不支持渐变文字的浏览器 */
+            background: linear-gradient(45deg, #FFD700, #FFA500);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            /* 为Firefox等浏览器提供后备 */
+        }
+        
+        /* Firefox后备方案 */
+        @supports not (-webkit-background-clip: text) {
+            .menu-title {
+                color: #FFD700;
+                -webkit-text-fill-color: initial;
+            }
+        }
+        
+        .menu-button {
+            background: linear-gradient(45deg, #FF6B6B, #4ECDC4);
+            border: none;
+            padding: 15px 30px;
+            margin: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            color: white;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            transition: all 0.3s ease;
+        }
+        
+        .menu-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        }
+        
+        #hud {
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+        }
+        
+        .hud-item {
+            margin: 5px 0;
+            display: flex;
+            align-items: center;
+        }
+        
+        .hud-icon {
+            width: 24px;
+            height: 24px;
+            margin-right: 8px;
+            background: #FFD700;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 24px;
+            z-index: 9999;
+        }
+        
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #FFD700;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 2s linear infinite;
+            margin-right: 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <div class="loading-spinner"></div>
+        正在加载跑酷冒险...
+    </div>
+    
+    <div id="game-container"></div>
+    
+    <div id="ui-overlay">
+        <div id="start-menu" class="ui-element">
+            <div class="menu-title">跑酷冒险</div>
+            <button class="menu-button" onclick="startGame()">开始游戏</button>
+            <button class="menu-button" onclick="startTutorial()">🎓 新手教学</button>
+            <button class="menu-button" onclick="showLeaderboard()">🏆 排行榜</button>
+            <button class="menu-button" onclick="showShop()">🎨 角色皮肤</button>
+            <button class="menu-button" onclick="showSettings()">⚡ 升级商店</button>
+            <button class="menu-button" onclick="showGameSettings()">⚙️ 游戏设置</button>
+        </div>
+        
+        <div id="hud" class="ui-element" style="display: none;">
+            <div class="hud-item">
+                <div class="hud-icon"></div>
+                <span id="score">得分: 0</span>
+            </div>
+            <div class="hud-item">
+                <div class="hud-icon" style="background: #FF6B6B;"></div>
+                <span id="coins">金币: 0</span>
+            </div>
+            <div class="hud-item">
+                <div class="hud-icon" style="background: #4ECDC4;"></div>
+                <span id="distance">距离: 0m</span>
+            </div>
+            <div class="hud-item" style="margin-top: 15px; font-size: 14px; opacity: 0.8; max-width: 250px; line-height: 1.3;">
+                <div style="background: rgba(0,0,0,0.5); padding: 8px; border-radius: 8px;">
+                    <div style="font-weight: bold; margin-bottom: 5px; color: #FFD700;">🎮 操作指南:</div>
+                    <div>← → 移动 | ↑ 跳跃 | ↓ 滑铲</div>
+                    <div>Shift 冲刺 | 空中可二段跳</div>
+                    <div style="font-size: 12px; margin-top: 3px; color: #4ECDC4;">贴墙按跳跃键可墙跑!</div>
+                </div>
+            </div>
+            <div id="powerup-indicator" class="hud-item" style="display: none; background: rgba(148, 0, 211, 0.8); padding: 5px 10px; border-radius: 15px; margin-top: 10px;">
+                <span style="color: #FFD700;">⚡ 能力激活中</span>
+            </div>
+            <div id="dash-cooldown" class="hud-item" style="display: none; margin-top: 5px;">
+                <div style="width: 100px; height: 8px; background: rgba(0,0,0,0.3); border-radius: 4px;">
+                    <div id="dash-bar" style="height: 100%; background: #4ECDC4; border-radius: 4px; transition: width 0.1s;"></div>
+                </div>
+                <span style="font-size: 12px; opacity: 0.7;">冲刺冷却</span>
+            </div>
+        </div>
+        
+        <div id="game-over-menu" class="ui-element" style="display: none; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(135, 206, 235, 0.95), rgba(255, 182, 193, 0.95)); justify-content: center; align-items: center;">
+            <div style="background: linear-gradient(135deg, #E74C3C, #C0392B); border-radius: 15px; padding: 40px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+                <div style="color: #FFFFFF; font-size: 36px; margin-bottom: 20px; text-shadow: 2px 2px 4px rgba(0,0,0,0.5);">游戏结束</div>
+                <div id="final-stats" style="color: #FFD700; font-size: 20px; margin-bottom: 30px;">
+                    <div>最终得分: <span id="final-score">0</span></div>
+                    <div>收集金币: <span id="final-coins">0</span></div>
+                    <div>跑步距离: <span id="final-distance">0</span>m</div>
+                </div>
+                <div style="margin-bottom: 20px;">
+                    <button class="menu-button" onclick="restartGame()">再次挑战</button>
+                    <button class="menu-button" onclick="viewLeaderboardFromGameOver()" style="background: linear-gradient(45deg, #F39C12, #E67E22);">查看排行榜</button>
+                    <button class="menu-button" onclick="backToMenu()" style="background: linear-gradient(45deg, #3498DB, #2980B9);">返回菜单</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="audio-settings-menu" class="ui-element" style="display: none; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(135, 206, 235, 0.95), rgba(255, 182, 193, 0.95)); justify-content: center; align-items: center;">
+            <div style="background: linear-gradient(135deg, #3498DB, #2980B9); border-radius: 15px; padding: 40px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: white; min-width: 400px;">
+                <div style="font-size: 28px; margin-bottom: 30px; color: #FFD700;">🔊 音频设置</div>
+                
+                <div style="margin-bottom: 25px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <span style="font-size: 18px;">背景音乐</span>
+                        <button id="music-toggle" class="menu-button" onclick="toggleMusic()" style="min-width: 80px;">开</button>
+                    </div>
+                    <div style="display: flex; align-items: center;">
+                        <span style="margin-right: 10px; font-size: 16px;">音量：</span>
+                        <input type="range" id="music-volume" min="0" max="100" value="30" onchange="setMusicVolume(this.value)" 
+                               style="flex: 1; margin-right: 10px;">
+                        <span id="music-volume-text" style="min-width: 30px; font-size: 14px;">30%</span>
+                    </div>
+                </div>
+                
+                <div style="margin-bottom: 25px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <span style="font-size: 18px;">音效</span>
+                        <button id="sfx-toggle" class="menu-button" onclick="toggleSFX()" style="min-width: 80px;">开</button>
+                    </div>
+                    <div style="display: flex; align-items: center;">
+                        <span style="margin-right: 10px; font-size: 16px;">音量：</span>
+                        <input type="range" id="sfx-volume" min="0" max="100" value="70" onchange="setSFXVolume(this.value)" 
+                               style="flex: 1; margin-right: 10px;">
+                        <span id="sfx-volume-text" style="min-width: 30px; font-size: 14px;">70%</span>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 30px;">
+                    <button class="menu-button" onclick="testSounds()" style="margin: 5px;">🎵 测试音效</button>
+                    <button class="menu-button" onclick="closeAudioSettings()" style="background: linear-gradient(45deg, #E74C3C, #C0392B); margin: 5px;">关闭</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="game-settings-menu" class="ui-element" style="display: none; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(135, 206, 235, 0.95), rgba(255, 182, 193, 0.95)); justify-content: center; align-items: center;">
+            <div style="background: linear-gradient(135deg, #2C3E50, #34495E); border-radius: 15px; padding: 40px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: white; min-width: 650px; max-height: 90vh; overflow-y: auto;">
+                <div style="font-size: 28px; margin-bottom: 30px; color: #FFD700;">⚙️ 游戏设置</div>
+                
+                <!-- 难度设置区域 -->
+                <div style="background: rgba(0,0,0,0.2); border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+                    <div style="font-size: 20px; margin-bottom: 20px; color: #4ECDC4;">🎮 难度设置</div>
+                    
+                    <div style="margin-bottom: 20px; text-align: left;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <span style="font-size: 16px;">跳跃高度</span>
+                            <span id="jump-height-value" style="background: rgba(255,255,255,0.2); padding: 5px 10px; border-radius: 5px; font-size: 14px;">标准</span>
+                        </div>
+                        <input type="range" id="jump-height-slider" min="500" max="800" value="650" onchange="updateJumpHeight(this.value)" 
+                               style="width: 100%; margin-bottom: 5px;">
+                        <div style="font-size: 12px; opacity: 0.8;">较高的数值 = 更高的跳跃</div>
+                    </div>
+                    
+                    <div style="margin-bottom: 20px; text-align: left;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <span style="font-size: 16px;">游戏速度</span>
+                            <span id="game-speed-value" style="background: rgba(255,255,255,0.2); padding: 5px 10px; border-radius: 5px; font-size: 14px;">标准</span>
+                        </div>
+                        <input type="range" id="game-speed-slider" min="0.5" max="2.0" step="0.1" value="1.0" onchange="updateGameSpeed(this.value)" 
+                               style="width: 100%; margin-bottom: 5px;">
+                        <div style="font-size: 12px; opacity: 0.8;">较高的数值 = 更快的游戏节奏</div>
+                    </div>
+                    
+                    <div style="display: flex; gap: 10px; justify-content: center; margin-top: 15px;">
+                        <button class="menu-button" onclick="setDifficultyPreset('easy')" style="font-size: 12px; padding: 8px 12px;">简单</button>
+                        <button class="menu-button" onclick="setDifficultyPreset('normal')" style="font-size: 12px; padding: 8px 12px;">标准</button>
+                        <button class="menu-button" onclick="setDifficultyPreset('hard')" style="font-size: 12px; padding: 8px 12px;">困难</button>
+                    </div>
+                </div>
+                
+                <!-- 音频设置区域 -->
+                <div style="background: rgba(0,0,0,0.2); border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+                    <div style="font-size: 20px; margin-bottom: 20px; color: #4ECDC4;">🔊 音频设置</div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <span style="font-size: 16px;">背景音乐</span>
+                            <button id="music-toggle" class="menu-button" onclick="toggleMusic()" style="min-width: 60px; font-size: 14px; padding: 5px 10px;">开</button>
+                        </div>
+                        <div style="display: flex; align-items: center;">
+                            <span style="margin-right: 10px; font-size: 14px;">音量：</span>
+                            <input type="range" id="music-volume" min="0" max="100" value="30" onchange="setMusicVolume(this.value)" 
+                                   style="flex: 1; margin-right: 10px;">
+                            <span id="music-volume-text" style="min-width: 30px; font-size: 12px;">30%</span>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 15px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <span style="font-size: 16px;">音效</span>
+                            <button id="sfx-toggle" class="menu-button" onclick="toggleSFX()" style="min-width: 60px; font-size: 14px; padding: 5px 10px;">开</button>
+                        </div>
+                        <div style="display: flex; align-items: center;">
+                            <span style="margin-right: 10px; font-size: 14px;">音量：</span>
+                            <input type="range" id="sfx-volume" min="0" max="100" value="70" onchange="setSFXVolume(this.value)" 
+                                   style="flex: 1; margin-right: 10px;">
+                            <span id="sfx-volume-text" style="min-width: 30px; font-size: 12px;">70%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="display: flex; justify-content: center; gap: 15px; margin-top: 25px;">
+                    <button class="menu-button" onclick="testGameSettings()" style="background: linear-gradient(45deg, #27AE60, #2ECC71);">🎵 测试设置</button>
+                    <button class="menu-button" onclick="closeGameSettings()" style="background: linear-gradient(45deg, #E74C3C, #C0392B);">返回菜单</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="leaderboard-menu" class="ui-element" style="display: none; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(135, 206, 235, 0.95), rgba(255, 182, 193, 0.95)); justify-content: center; align-items: center;">
+            <div style="background: linear-gradient(135deg, #F39C12, #E67E22); border-radius: 15px; padding: 40px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: white; min-width: 600px; max-height: 80vh; overflow-y: auto;">
+                <div style="font-size: 28px; margin-bottom: 30px; color: #FFD700;">🏆 排行榜</div>
+                
+                <div style="background: rgba(0,0,0,0.2); border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+                    <div style="display: grid; grid-template-columns: 50px 120px 120px 120px 150px; gap: 10px; font-weight: bold; border-bottom: 2px solid rgba(255,255,255,0.3); padding-bottom: 10px; margin-bottom: 15px;">
+                        <div>排名</div>
+                        <div>得分</div>
+                        <div>金币</div>
+                        <div>距离</div>
+                        <div>时间</div>
+                    </div>
+                    <div id="leaderboard-list" style="max-height: 300px; overflow-y: auto;">
+                        <!-- 排行榜数据将在这里显示 -->
+                    </div>
+                </div>
+                
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px;">
+                    <div style="background: rgba(255,255,255,0.1); padding: 10px 15px; border-radius: 8px; font-size: 14px;">
+                        <div>🎮 总游戏次数: <span id="total-games">0</span></div>
+                        <div>⭐ 最高得分: <span id="best-score">0</span></div>
+                    </div>
+                    <div>
+                        <button class="menu-button" onclick="clearLeaderboard()" style="background: linear-gradient(45deg, #E74C3C, #C0392B); font-size: 14px; margin-right: 10px;">清除记录</button>
+                        <button class="menu-button" onclick="closeLeaderboard()" style="background: linear-gradient(45deg, #3498DB, #2980B9);">返回菜单</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 自定义通知系统 -->
+        <div id="custom-notification" class="ui-element" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(135, 206, 235, 0.95), rgba(255, 182, 193, 0.95)); z-index: 9999; justify-content: center; align-items: center;">
+            <div id="notification-content" style="background: linear-gradient(135deg, #3498DB, #2980B9); border-radius: 15px; padding: 30px; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.5); color: white; max-width: 500px; position: relative;">
+                <div id="notification-icon" style="font-size: 48px; margin-bottom: 15px;">ℹ️</div>
+                <div id="notification-title" style="font-size: 24px; font-weight: bold; margin-bottom: 15px;">通知</div>
+                <div id="notification-message" style="font-size: 16px; line-height: 1.5; margin-bottom: 25px;">这是一个通知消息</div>
+                <div id="notification-buttons" style="display: flex; justify-content: center; gap: 15px;">
+                    <!-- 按钮将动态添加 -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+    <script src="js/AudioSystem.js"></script>
+    <script src="js/Player.js"></script>
+    <script src="js/GameScene.js"></script>
+    <script src="js/MenuScene.js"></script>
+    <script src="js/EffectSystem.js"></script>
+    <script src="js/TutorialSystem.js"></script>
+    <script src="js/UpgradeSystem.js"></script>
+    <script src="js/main.js"></script>
+    
+    <script>
+        // 统一的音频初始化和背景音乐启动函数
+        async function initializeAndStartAudio() {
+            if (!window.audioSystem) {
+                console.warn('AudioSystem not available');
+                return false;
+            }
+            
+            try {
+                // 确保音频系统已初始化
+                if (!window.audioSystem.isInitialized) {
+                    await window.audioSystem.initialize();
+                    console.log('AudioSystem initialized successfully');
+                }
+                
+                // 启动背景音乐（如果启用）
+                if (window.audioSystem.musicEnabled) {
+                    // 先停止之前的音乐避免叠加
+                    window.audioSystem.stopBackgroundMusic();
+                    
+                    // 短暂延迟后启动新音乐
+                    setTimeout(() => {
+                        window.audioSystem.startBackgroundMusic();
+                    }, 500);
+                }
+                
+                return true;
+            } catch (error) {
+                console.error('Failed to initialize audio:', error);
+                return false;
+            }
+        }
+        
+        function startGame() {
+            console.log('=== START GAME CALLED ===');
+            
+            document.getElementById('start-menu').style.display = 'none';
+            document.getElementById('hud').style.display = 'block';
+            
+            // 确保正确启动GameScene
+            if (window.game && window.game.scene) {
+                // 检查GameScene是否存在，如果不存在则重新添加
+                const gameScene = window.game.scene.getScene('GameScene');
+                console.log('GameScene exists:', !!gameScene);
+                
+                if (!gameScene) {
+                    console.log('Adding new GameScene...');
+                    window.game.scene.add('GameScene', GameScene);
+                }
+                
+                const menuScene = window.game.scene.getScene('MenuScene');
+                console.log('MenuScene exists:', !!menuScene);
+                
+                if (menuScene) {
+                    console.log('Starting GameScene from MenuScene...');
+                    menuScene.scene.start('GameScene');
+                } else {
+                    // 如果MenuScene不存在，直接启动GameScene
+                    console.log('Starting GameScene directly...');
+                    window.game.scene.start('GameScene');
+                }
+            }
+            
+            // 使用统一的音频初始化函数
+            initializeAndStartAudio();
+        }
+        
+        function startTutorial() {
+            // 使用统一的音频初始化函数
+            initializeAndStartAudio();
+            
+            if (window.tutorialSystem) {
+                window.tutorialSystem.startTutorial();
+            } else {
+                // 如果tutorialSystem还不存在，先启动游戏，然后在GameScene准备就绪后开始教学
+                document.getElementById('start-menu').style.display = 'none';
+                document.getElementById('hud').style.display = 'block';
+                
+                // 启动GameScene
+                if (window.game && window.game.scene) {
+                    // 检查GameScene是否存在，如果不存在则重新添加
+                    const gameScene = window.game.scene.getScene('GameScene');
+                    if (!gameScene) {
+                        window.game.scene.add('GameScene', GameScene);
+                    }
+                    
+                    const menuScene = window.game.scene.getScene('MenuScene');
+                    if (menuScene) {
+                        menuScene.scene.start('GameScene');
+                    } else {
+                        window.game.scene.start('GameScene');
+                    }
+                }
+                
+                // 等待tutorialSystem创建完成后开始教学
+                const waitForTutorial = () => {
+                    if (window.tutorialSystem) {
+                        window.tutorialSystem.startTutorial();
+                    } else {
+                        setTimeout(waitForTutorial, 100);
+                    }
+                };
+                setTimeout(waitForTutorial, 500);
+            }
+        }
+        
+        function showAudioSettings() {
+            updateAudioSettingsUI();
+            document.getElementById('start-menu').style.display = 'none';
+            document.getElementById('audio-settings-menu').style.display = 'flex';
+        }
+        
+        function closeAudioSettings() {
+            document.getElementById('audio-settings-menu').style.display = 'none';
+            document.getElementById('start-menu').style.display = 'flex';
+        }
+        
+        function updateAudioSettingsUI() {
+            if (!window.audioSystem) return;
+            
+            // 更新按钮文本
+            document.getElementById('music-toggle').textContent = window.audioSystem.musicEnabled ? '开' : '关';
+            document.getElementById('sfx-toggle').textContent = window.audioSystem.sfxEnabled ? '开' : '关';
+            
+            // 更新滑块值
+            document.getElementById('music-volume').value = Math.round(window.audioSystem.musicVolume * 100);
+            document.getElementById('sfx-volume').value = Math.round(window.audioSystem.sfxVolume * 100);
+            
+            // 更新音量文本
+            document.getElementById('music-volume-text').textContent = Math.round(window.audioSystem.musicVolume * 100) + '%';
+            document.getElementById('sfx-volume-text').textContent = Math.round(window.audioSystem.sfxVolume * 100) + '%';
+        }
+        
+        function toggleMusic() {
+            if (window.audioSystem) {
+                window.audioSystem.toggleMusic();
+                updateAudioSettingsUI();
+            }
+        }
+        
+        function toggleSFX() {
+            if (window.audioSystem) {
+                window.audioSystem.toggleSFX();
+                updateAudioSettingsUI();
+            }
+        }
+        
+        function setMusicVolume(value) {
+            if (window.audioSystem) {
+                window.audioSystem.setMusicVolume(value / 100);
+                document.getElementById('music-volume-text').textContent = value + '%';
+            }
+        }
+        
+        function setSFXVolume(value) {
+            if (window.audioSystem) {
+                window.audioSystem.setSFXVolume(value / 100);
+                document.getElementById('sfx-volume-text').textContent = value + '%';
+            }
+        }
+        
+        function testSounds() {
+            if (window.audioSystem) {
+                // 测试各种音效
+                setTimeout(() => window.audioSystem.playSFX('jump'), 100);
+                setTimeout(() => window.audioSystem.playSFX('coin'), 300);
+                setTimeout(() => window.audioSystem.playSFX('dash'), 500);
+                setTimeout(() => window.audioSystem.playSFX('powerup'), 700);
+            }
+        }
+        
+        function showShop() {
+            showSkinShop();
+        }
+        
+        function showSettings() {
+            if (!window.upgradeSystem) initUpgradeSystem();
+            window.upgradeSystem.showShop();
+        }
+        
+        function restartGame() {
+            console.log('=== RESTART GAME CALLED ===');
+            
+            document.getElementById('game-over-menu').style.display = 'none';
+            document.getElementById('hud').style.display = 'block';
+            
+            // 彻底重启游戏场景
+            if (window.game && window.game.scene) {
+                const gameScene = window.game.scene.getScene('GameScene');
+                if (gameScene) {
+                    console.log('Restarting GameScene...');
+                    gameScene.scene.restart();
+                } else {
+                    console.log('GameScene not found, creating new one...');
+                    window.game.scene.add('GameScene', GameScene);
+                    window.game.scene.start('GameScene');
+                }
+            }
+            
+            // 使用统一的音频初始化函数
+            setTimeout(() => {
+                initializeAndStartAudio();
+            }, 500);
+        }
+        
+        function backToMenu() {
+            console.log('=== BACK TO MENU CALLED ===');
+            
+            document.getElementById('game-over-menu').style.display = 'none';
+            document.getElementById('start-menu').style.display = 'flex';
+            document.getElementById('hud').style.display = 'none';
+            
+            // 彻底清理游戏场景
+            if (window.game && window.game.scene) {
+                const gameScene = window.game.scene.getScene('GameScene');
+                if (gameScene) {
+                    // 停止场景
+                    if (gameScene.scene.isActive()) {
+                        console.log('Stopping GameScene...');
+                        gameScene.scene.stop();
+                    }
+                }
+            }
+            
+            // 停止背景音乐
+            if (window.audioSystem) {
+                window.audioSystem.stopBackgroundMusic();
+            }
+        }
+        
+        function updateHUD(data) {
+            if (data.score !== undefined) {
+                document.getElementById('score').textContent = `得分: ${data.score}`;
+            }
+            if (data.coins !== undefined) {
+                document.getElementById('coins').textContent = `金币: ${data.coins}`;
+            }
+            if (data.distance !== undefined) {
+                document.getElementById('distance').textContent = `距离: ${Math.floor(data.distance)}m`;
+            }
+            if (data.dashCooldown !== undefined) {
+                const dashBar = document.getElementById('dash-bar');
+                const cooldownDiv = document.getElementById('dash-cooldown');
+                if (data.dashCooldown > 0) {
+                    cooldownDiv.style.display = 'block';
+                    const percentage = Math.max(0, 100 - (data.dashCooldown / 1000) * 100);
+                    dashBar.style.width = percentage + '%';
+                } else {
+                    cooldownDiv.style.display = 'none';
+                }
+            }
+            if (data.powerUp !== undefined) {
+                const indicator = document.getElementById('powerup-indicator');
+                indicator.style.display = data.powerUp ? 'block' : 'none';
+            }
+        }
+        
+        function showGameOver(finalData) {
+            document.getElementById('hud').style.display = 'none';
+            document.getElementById('final-score').textContent = finalData.score || 0;
+            document.getElementById('final-coins').textContent = finalData.coins || 0;
+            document.getElementById('final-distance').textContent = Math.floor(finalData.distance || 0);
+            document.getElementById('game-over-menu').style.display = 'flex';
+        }
+        
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                document.getElementById('loading').style.display = 'none';
+            }, 2000);
+            
+            // 初始化难度设置
+            loadDifficultySettings();
+        });
+        
+        // 游戏设置功能（整合难度和音频设置）
+        function showGameSettings() {
+            updateGameSettingsUI();
+            document.getElementById('start-menu').style.display = 'none';
+            document.getElementById('game-settings-menu').style.display = 'flex';
+        }
+        
+        function closeGameSettings() {
+            document.getElementById('game-settings-menu').style.display = 'none';
+            document.getElementById('start-menu').style.display = 'flex';
+        }
+        
+        function updateGameSettingsUI() {
+            // 更新难度设置
+            updateDifficultyUI();
+            // 更新音频设置
+            updateAudioSettingsUI();
+        }
+        
+        function testGameSettings() {
+            // 测试跳跃高度
+            showCustomAlert('跳跃高度已设置！\n\n在游戏中试试新的跳跃高度吧！', '设置成功', '🦘');
+            
+            // 测试音效
+            if (window.audioSystem) {
+                setTimeout(() => window.audioSystem.playSFX('jump'), 100);
+                setTimeout(() => window.audioSystem.playSFX('coin'), 300);
+                setTimeout(() => window.audioSystem.playSFX('dash'), 500);
+                setTimeout(() => window.audioSystem.playSFX('powerup'), 700);
+            }
+        }
+        
+        // 难度设置功能
+        function showDifficultySettings() {
+            // 重定向到新的游戏设置菜单
+            showGameSettings();
+        }
+        
+        function closeDifficultySettings() {
+            // 重定向到新的关闭函数
+            closeGameSettings();
+        }
+        
+        function testJumpHeight() {
+            showCustomAlert('跳跃高度已设置！在游戏中试试新的跳跃高度吧！\n\n提示：你可以随时回到游戏设置调整参数。', '设置成功', '🦘');
+        }
+        
+        // 音频设置功能  
+        function showAudioSettings() {
+            // 重定向到新的游戏设置菜单
+            showGameSettings();
+        }
+        
+        function closeAudioSettings() {
+            // 重定向到新的关闭函数
+            closeGameSettings();
+        }
+        
+        function testSounds() {
+            if (window.audioSystem) {
+                // 测试各种音效
+                setTimeout(() => window.audioSystem.playSFX('jump'), 100);
+                setTimeout(() => window.audioSystem.playSFX('coin'), 300);
+                setTimeout(() => window.audioSystem.playSFX('dash'), 500);
+                setTimeout(() => window.audioSystem.playSFX('powerup'), 700);
+            }
+        }
+        
+        function updateJumpHeight(value) {
+            const jumpValue = parseInt(value);
+            let label = '标准';
+            if (jumpValue <= 550) label = '很低';
+            else if (jumpValue <= 600) label = '低';
+            else if (jumpValue <= 650) label = '标准';
+            else if (jumpValue <= 700) label = '高';
+            else label = '很高';
+            
+            document.getElementById('jump-height-value').textContent = label;
+            
+            // 更新游戏常量
+            if (window.GameConstants) {
+                window.GameConstants.PLAYER.JUMP_POWER = -jumpValue;
+            }
+            
+            saveDifficultySetting('jumpHeight', jumpValue);
+        }
+        
+        function updateGameSpeed(value) {
+            const speedValue = parseFloat(value);
+            let label = '标准';
+            if (speedValue <= 0.7) label = '很慢';
+            else if (speedValue <= 0.9) label = '慢';
+            else if (speedValue <= 1.1) label = '标准';
+            else if (speedValue <= 1.5) label = '快';
+            else label = '很快';
+            
+            document.getElementById('game-speed-value').textContent = label;
+            
+            // 保存游戏速度设置
+            saveDifficultySetting('gameSpeed', speedValue);
+        }
+        
+        function setDifficultyPreset(preset) {
+            let jumpHeight, gameSpeed;
+            
+            switch(preset) {
+                case 'easy':
+                    jumpHeight = 750;
+                    gameSpeed = 0.8;
+                    break;
+                case 'normal':
+                    jumpHeight = 650;
+                    gameSpeed = 1.0;
+                    break;
+                case 'hard':
+                    jumpHeight = 550;
+                    gameSpeed = 1.3;
+                    break;
+            }
+            
+            document.getElementById('jump-height-slider').value = jumpHeight;
+            document.getElementById('game-speed-slider').value = gameSpeed;
+            updateJumpHeight(jumpHeight);
+            updateGameSpeed(gameSpeed);
+        }
+        
+        function saveDifficultySetting(key, value) {
+            let settings = JSON.parse(localStorage.getItem('parkour-difficulty-settings') || '{}');
+            settings[key] = value;
+            localStorage.setItem('parkour-difficulty-settings', JSON.stringify(settings));
+        }
+        
+        function loadDifficultySettings() {
+            const settings = JSON.parse(localStorage.getItem('parkour-difficulty-settings') || '{}');
+            
+            if (settings.jumpHeight) {
+                document.getElementById('jump-height-slider').value = settings.jumpHeight;
+                updateJumpHeight(settings.jumpHeight);
+            }
+            
+            if (settings.gameSpeed) {
+                document.getElementById('game-speed-slider').value = settings.gameSpeed;
+                updateGameSpeed(settings.gameSpeed);
+            }
+        }
+        
+        // 自定义通知系统
+        function showCustomAlert(message, title = '提示', icon = '💡') {
+            return new Promise((resolve) => {
+                document.getElementById('notification-icon').textContent = icon;
+                document.getElementById('notification-title').textContent = title;
+                document.getElementById('notification-message').textContent = message;
+                
+                const buttonsDiv = document.getElementById('notification-buttons');
+                buttonsDiv.innerHTML = '<button class="menu-button" onclick="closeCustomNotification(); window.currentNotificationResolve()" style="background: linear-gradient(45deg, #27AE60, #2ECC71);">确定</button>';
+                
+                document.getElementById('custom-notification').style.display = 'flex';
+                
+                // 保存resolve函数供按钮调用
+                window.currentNotificationResolve = resolve;
+            });
+        }
+        
+        function showCustomConfirm(message, title = '确认', icon = '❓') {
+            return new Promise((resolve) => {
+                document.getElementById('notification-icon').textContent = icon;
+                document.getElementById('notification-title').textContent = title;
+                document.getElementById('notification-message').textContent = message;
+                
+                const buttonsDiv = document.getElementById('notification-buttons');
+                buttonsDiv.innerHTML = `
+                    <button class="menu-button" onclick="closeCustomNotification(); window.currentNotificationResolve(false)" style="background: linear-gradient(45deg, #E74C3C, #C0392B);">取消</button>
+                    <button class="menu-button" onclick="closeCustomNotification(); window.currentNotificationResolve(true)" style="background: linear-gradient(45deg, #27AE60, #2ECC71);">确定</button>
+                `;
+                
+                document.getElementById('custom-notification').style.display = 'flex';
+                
+                // 保存resolve函数供按钮调用
+                window.currentNotificationResolve = resolve;
+            });
+        }
+        
+        function closeCustomNotification() {
+            document.getElementById('custom-notification').style.display = 'none';
+        }
+        
+        function updateDifficultyUI() {
+            const settings = JSON.parse(localStorage.getItem('parkour-difficulty-settings') || '{}');
+            
+            if (settings.jumpHeight) {
+                document.getElementById('jump-height-slider').value = settings.jumpHeight;
+                updateJumpHeight(settings.jumpHeight);
+            }
+            
+            if (settings.gameSpeed) {
+                document.getElementById('game-speed-slider').value = settings.gameSpeed;
+                updateGameSpeed(settings.gameSpeed);
+            }
+        }
+        
+        // 排行榜功能
+        function showLeaderboard() {
+            updateLeaderboardDisplay();
+            document.getElementById('start-menu').style.display = 'none';
+            document.getElementById('leaderboard-menu').style.display = 'flex';
+        }
+        
+        function closeLeaderboard() {
+            document.getElementById('leaderboard-menu').style.display = 'none';
+            document.getElementById('start-menu').style.display = 'flex';
+            document.getElementById('hud').style.display = 'none';
+            
+            // 确保游戏场景正确停止
+            if (window.game && window.game.scene) {
+                const gameScene = window.game.scene.getScene('GameScene');
+                if (gameScene && gameScene.scene.isActive()) {
+                    gameScene.scene.stop();
+                }
+            }
+            
+            // 停止背景音乐
+            if (window.audioSystem) {
+                window.audioSystem.stopBackgroundMusic();
+            }
+        }
+        
+        function updateLeaderboardDisplay() {
+            const scores = getLeaderboardScores();
+            const listElement = document.getElementById('leaderboard-list');
+            
+            if (scores.length === 0) {
+                listElement.innerHTML = '<div style="text-align: center; color: rgba(255,255,255,0.6); font-style: italic; padding: 20px;">还没有游戏记录<br>开始游戏来创建你的第一个记录吧！</div>';
+            } else {
+                let html = '';
+                scores.forEach((score, index) => {
+                    const rank = index + 1;
+                    const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+                    const date = new Date(score.timestamp).toLocaleDateString('zh-CN');
+                    const time = new Date(score.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+                    
+                    html += `
+                        <div style="display: grid; grid-template-columns: 50px 120px 120px 120px 150px; gap: 10px; padding: 8px; background: rgba(255,255,255,${rank <= 3 ? '0.15' : '0.05'}); border-radius: 5px; margin-bottom: 5px; font-size: 14px;">
+                            <div style="font-weight: bold; color: ${rank === 1 ? '#FFD700' : rank === 2 ? '#C0C0C0' : rank === 3 ? '#CD7F32' : 'white'};">${medal}</div>
+                            <div>${score.score}</div>
+                            <div>${score.coins}</div>
+                            <div>${Math.floor(score.distance)}m</div>
+                            <div>${date} ${time}</div>
+                        </div>
+                    `;
+                });
+                listElement.innerHTML = html;
+            }
+            
+            // 更新统计信息
+            document.getElementById('total-games').textContent = scores.length;
+            document.getElementById('best-score').textContent = scores.length > 0 ? scores[0].score : 0;
+        }
+        
+        function getLeaderboardScores() {
+            const scores = JSON.parse(localStorage.getItem('parkour-leaderboard') || '[]');
+            return scores.sort((a, b) => b.score - a.score).slice(0, 10); // 只显示前10名
+        }
+        
+        function saveScoreToLeaderboard(gameData) {
+            let scores = JSON.parse(localStorage.getItem('parkour-leaderboard') || '[]');
+            
+            const newScore = {
+                score: gameData.score || 0,
+                coins: gameData.coins || 0,
+                distance: gameData.distance || 0,
+                timestamp: Date.now()
+            };
+            
+            scores.push(newScore);
+            scores.sort((a, b) => b.score - a.score);
+            
+            // 只保留前50个记录，避免localStorage过大
+            scores = scores.slice(0, 50);
+            
+            localStorage.setItem('parkour-leaderboard', JSON.stringify(scores));
+            
+            // 检查是否是新的最高分
+            if (scores[0].score === newScore.score && scores[0].timestamp === newScore.timestamp) {
+                return true; // 新记录
+            }
+            return false; // 不是新记录
+        }
+        
+        function viewLeaderboardFromGameOver() {
+            document.getElementById('game-over-menu').style.display = 'none';
+            showLeaderboard();
+        }
+        
+        function clearLeaderboard() {
+            showCustomConfirm('确定要清除所有排行榜记录吗？此操作无法撤销。', '确认清除', '🗑️').then((confirmed) => {
+                if (confirmed) {
+                    localStorage.removeItem('parkour-leaderboard');
+                    updateLeaderboardDisplay();
+                    showCustomAlert('排行榜记录已清除！', '清除成功', '✅');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
