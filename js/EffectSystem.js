@@ -400,6 +400,78 @@ class EffectSystem {
         });
     }
     
+    // 创建死亡特效
+    createDeathEffect(x, y) {
+        const deathParticles = this.scene.add.particles(x, y, 'coin', {
+            speed: { min: 50, max: 150 },
+            scale: { start: 0.5, end: 0.1 },
+            alpha: { start: 1, end: 0 },
+            lifespan: 1000,
+            quantity: 15,
+            tint: 0x666666,
+            gravityY: 100
+        });
+        
+        // 添加红色爆炸圆圈
+        const deathCircle = this.scene.add.circle(x, y, 30, 0xFF0000, 0.7);
+        this.scene.tweens.add({
+            targets: deathCircle,
+            scaleX: 3,
+            scaleY: 3,
+            alpha: 0,
+            duration: 500,
+            onComplete: () => deathCircle.destroy()
+        });
+        
+        // 清理粒子效果
+        this.scene.time.delayedCall(1000, () => {
+            if (deathParticles) deathParticles.destroy();
+        });
+        
+        return deathParticles;
+    }
+    
+    // 创建复活特效
+    createReviveEffect(x, y) {
+        const reviveParticles = this.scene.add.particles(x, y, 'coin', {
+            speed: { min: 100, max: 200 },
+            scale: { start: 0.3, end: 0.8 },
+            alpha: { start: 0.8, end: 0 },
+            lifespan: 800,
+            quantity: 20,
+            tint: 0x00FF88,
+            gravityY: -50
+        });
+        
+        // 添加绿色光芒圆圈
+        const reviveCircle = this.scene.add.circle(x, y, 10, 0x00FF88, 0.8);
+        this.scene.tweens.add({
+            targets: reviveCircle,
+            scaleX: 4,
+            scaleY: 4,
+            alpha: 0,
+            duration: 600,
+            onComplete: () => reviveCircle.destroy()
+        });
+        
+        // 添加上升光芒效果
+        const reviveBeam = this.scene.add.rectangle(x, y, 20, 100, 0x88FF88, 0.6);
+        this.scene.tweens.add({
+            targets: reviveBeam,
+            y: y - 100,
+            alpha: 0,
+            duration: 800,
+            onComplete: () => reviveBeam.destroy()
+        });
+        
+        // 清理粒子效果
+        this.scene.time.delayedCall(800, () => {
+            if (reviveParticles) reviveParticles.destroy();
+        });
+        
+        return reviveParticles;
+    }
+    
     destroy() {
         this.effects.forEach(effect => {
             if (effect && effect.destroy) {

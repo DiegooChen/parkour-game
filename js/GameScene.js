@@ -2,7 +2,8 @@ class GameScene extends Phaser.Scene {
     constructor() {
         super({ key: 'GameScene' });
         
-        this.player = null;
+        this.player1 = null;
+        this.player2 = null;
         this.platforms = null;
         this.obstacles = null;
         this.coins = null;
@@ -48,6 +49,9 @@ class GameScene extends Phaser.Scene {
         this.coinsCollected = 0;
         this.distance = 0;
         this.gameSpeed = 200;
+        
+        // 摄像头状态
+        this.cameraTransitioning = false;
         
         // 首先创建所有需要的纹理
         this.createTextures();
@@ -132,17 +136,29 @@ class GameScene extends Phaser.Scene {
     createTextures() {
         console.log('Creating game textures...');
         
-        // 创建玩家纹理
-        const playerGraphics = this.add.graphics();
-        playerGraphics.fillStyle(0xFF0000);
-        playerGraphics.fillCircle(16, 12, 10);
-        playerGraphics.fillStyle(0x00FF00);
-        playerGraphics.fillRect(8, 16, 16, 20);
-        playerGraphics.fillStyle(0x0000FF);
-        playerGraphics.fillRect(10, 36, 6, 12);
-        playerGraphics.fillRect(16, 36, 6, 12);
-        playerGraphics.generateTexture('player', 32, 48);
-        playerGraphics.destroy();
+        // 创建玩家1纹理 (红色主题)
+        const player1Graphics = this.add.graphics();
+        player1Graphics.fillStyle(0xFF0000);
+        player1Graphics.fillCircle(16, 12, 10);
+        player1Graphics.fillStyle(0x00FF00);
+        player1Graphics.fillRect(8, 16, 16, 20);
+        player1Graphics.fillStyle(0x0000FF);
+        player1Graphics.fillRect(10, 36, 6, 12);
+        player1Graphics.fillRect(16, 36, 6, 12);
+        player1Graphics.generateTexture('player1', 32, 48);
+        player1Graphics.destroy();
+        
+        // 创建玩家2纹理 (蓝色主题)
+        const player2Graphics = this.add.graphics();
+        player2Graphics.fillStyle(0x0000FF);
+        player2Graphics.fillCircle(16, 12, 10);
+        player2Graphics.fillStyle(0xFF8800);
+        player2Graphics.fillRect(8, 16, 16, 20);
+        player2Graphics.fillStyle(0x00FF00);
+        player2Graphics.fillRect(10, 36, 6, 12);
+        player2Graphics.fillRect(16, 36, 6, 12);
+        player2Graphics.generateTexture('player2', 32, 48);
+        player2Graphics.destroy();
         
         // 创建地面纹理
         const groundGraphics = this.add.graphics();
@@ -223,31 +239,44 @@ class GameScene extends Phaser.Scene {
     }
     
     createPlayer() {
-        console.log('Creating player...');
-        this.player = new Player(this, 200, this.cameras.main.height - 200);
+        console.log('Creating players...');
         
-        // 先添加到场景
-        this.add.existing(this.player);
+        // 创建玩家1
+        this.player1 = new Player(this, 150, this.cameras.main.height - 200, 1);
+        this.add.existing(this.player1);
+        this.physics.add.existing(this.player1);
+        this.player1.body.setCollideWorldBounds(false);
+        this.player1.body.setSize(28, 44);
+        this.player1.body.setOffset(2, 2);
+        this.player1.initializePhysics();
         
-        // 然后添加物理体
-        this.physics.add.existing(this.player);
+        // 创建玩家2
+        this.player2 = new Player(this, 250, this.cameras.main.height - 200, 2);
+        this.add.existing(this.player2);
+        this.physics.add.existing(this.player2);
+        this.player2.body.setCollideWorldBounds(false);
+        this.player2.body.setSize(28, 44);
+        this.player2.body.setOffset(2, 2);
+        this.player2.initializePhysics();
         
-        // 现在配置物理体
-        this.player.body.setCollideWorldBounds(false);
-        this.player.body.setSize(28, 44);
-        this.player.body.setOffset(2, 2);
+        // 保持向后兼容性
+        this.player = this.player1;
         
-        // 最后初始化Player的物理设置
-        this.player.initializePhysics();
-        
-        console.log('Player created and added to scene:', {
-            x: this.player.x,
-            y: this.player.y,
-            visible: this.player.visible,
-            alpha: this.player.alpha,
-            texture: this.player.texture.key,
-            hasPhysicsBody: !!this.player.body,
-            inDisplayList: this.children.exists(this.player)
+        console.log('Players created:', {
+            player1: {
+                x: this.player1.x,
+                y: this.player1.y,
+                visible: this.player1.visible,
+                texture: this.player1.texture.key,
+                hasPhysicsBody: !!this.player1.body
+            },
+            player2: {
+                x: this.player2.x,
+                y: this.player2.y,
+                visible: this.player2.visible,
+                texture: this.player2.texture.key,
+                hasPhysicsBody: !!this.player2.body
+            }
         });
     }
     
@@ -264,10 +293,26 @@ class GameScene extends Phaser.Scene {
     }
     
     setupPhysics() {
+        // 玩家1的碰撞检测
+        this.physics.add.collider(this.player1, this.groundGroup);
+        this.physics.add.collider(this.player1, this.platforms);
+        this.physics.add.collider(this.player1, this.walls, this.handleWallCollision, null, this);
+        this.physics.add.overlap(this.player1, this.coins, this.collectCoin, null, this);
+        this.physics.add.overlap(this.player1, this.powerups, this.collectPowerUp, null, this);
+        this.physics.add.overlap(this.player1, this.obstacles, this.hitObstacle, null, this);
+        
+        // 玩家2的碰撞检测
+        this.physics.add.collider(this.player2, this.groundGroup);
+        this.physics.add.collider(this.player2, this.platforms);
+        this.physics.add.collider(this.player2, this.walls, this.handleWallCollision, null, this);
+        this.physics.add.overlap(this.player2, this.coins, this.collectCoin, null, this);
+        this.physics.add.overlap(this.player2, this.powerups, this.collectPowerUp, null, this);
+        this.physics.add.overlap(this.player2, this.obstacles, this.hitObstacle, null, this);
+        
+        // 保持向后兼容性
         this.physics.add.collider(this.player, this.groundGroup);
         this.physics.add.collider(this.player, this.platforms);
         this.physics.add.collider(this.player, this.walls, this.handleWallCollision, null, this);
-        
         this.physics.add.overlap(this.player, this.coins, this.collectCoin, null, this);
         this.physics.add.overlap(this.player, this.powerups, this.collectPowerUp, null, this);
         this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, null, this);
@@ -281,10 +326,15 @@ class GameScene extends Phaser.Scene {
             this.input.keyboard.removeAllKeys(true);
         }
         
+        // 玩家1控制 (箭头键 + 空格 + Shift)
         this.cursors = this.input.keyboard.createCursorKeys();
-        this.wasd = this.input.keyboard.addKeys('W,S,A,D');
         this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
         this.shiftKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
+        
+        // 玩家2控制 (WASD + R + T)
+        this.wasd = this.input.keyboard.addKeys('W,S,A,D');
+        this.rKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
+        this.tKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
         
         // 键盘输入测试监听器（调试用）
         this.input.keyboard.on('keydown', (event) => {
@@ -305,25 +355,98 @@ class GameScene extends Phaser.Scene {
     setupCamera() {
         console.log('Setting up camera...');
         
-        // 确保玩家存在
-        if (!this.player) {
-            console.error('Cannot setup camera: player not found');
+        // 初始摄像头跟踪最前面的玩家
+        const frontPlayer = this.getFrontmostPlayer();
+        if (!frontPlayer || !frontPlayer.x) {
+            console.error('Cannot setup camera: no valid player found');
             return;
         }
         
-        // 设置摄像机跟随玩家
-        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+        // 设置摄像机跟随最前面的玩家
+        this.cameras.main.startFollow(frontPlayer, true, 0.1, 0.1);
         this.cameras.main.setDeadzone(200, 100);
         this.cameras.main.setBounds(0, 0, Number.MAX_SAFE_INTEGER, this.cameras.main.height);
         
         // 确保摄像机立即聚焦到玩家位置
-        this.cameras.main.centerOn(this.player.x, this.player.y);
+        this.cameras.main.centerOn(frontPlayer.x, frontPlayer.y);
         
-        console.log('Camera setup complete. Following player at:', {
-            playerX: this.player.x,
-            playerY: this.player.y,
+        console.log('Camera setup complete. Following frontmost player at:', {
+            playerX: frontPlayer.x,
+            playerY: frontPlayer.y,
             cameraX: this.cameras.main.scrollX,
             cameraY: this.cameras.main.scrollY
+        });
+        
+        // 启动动态摄像头更新 - 降低频率以减少卡顿
+        this.time.addEvent({
+            delay: 500,
+            callback: this.updateCameraFollow,
+            callbackScope: this,
+            loop: true
+        });
+    }
+    
+    // 动态更新摄像头跟踪最前面的玩家
+    updateCameraFollow() {
+        if (!this.player1 || !this.player2) return;
+        
+        const currentTarget = this.cameras.main.followTarget;
+        const frontPlayer = this.getFrontmostPlayer();
+        
+        // 如果目标玩家发生改变，才考虑切换
+        if (frontPlayer && currentTarget !== frontPlayer) {
+            
+            // 如果其中一个玩家死亡，平滑切换到活着的玩家
+            const p1Dead = this.player1.isDead;
+            const p2Dead = this.player2.isDead;
+            
+            if ((p1Dead && !p2Dead) || (!p1Dead && p2Dead)) {
+                console.log(`摄像头平滑切换到存活玩家${frontPlayer.playerNumber}`);
+                this.smoothCameraTransition(frontPlayer);
+            } else {
+                // 两个玩家都活着时，设置距离阈值
+                const distanceDiff = Math.abs(this.player1.x - this.player2.x);
+                if (distanceDiff > 200) { // 增加阈值，减少切换频率
+                    console.log(`摄像头平滑切换到前方玩家${frontPlayer.playerNumber}，距离差: ${distanceDiff}`);
+                    this.smoothCameraTransition(frontPlayer);
+                }
+            }
+        }
+    }
+    
+    // 平滑摄像头过渡
+    smoothCameraTransition(targetPlayer) {
+        if (!targetPlayer || this.cameraTransitioning) return;
+        
+        this.cameraTransitioning = true;
+        const currentX = this.cameras.main.scrollX + this.cameras.main.width / 2;
+        const targetX = targetPlayer.x;
+        const distance = Math.abs(targetX - currentX);
+        
+        // 如果距离很近，直接切换
+        if (distance < 100) {
+            this.cameras.main.startFollow(targetPlayer, true, 0.1, 0.1);
+            this.cameraTransitioning = false;
+            return;
+        }
+        
+        // 先停止跟踪当前目标
+        this.cameras.main.stopFollow();
+        
+        // 计算过渡时间，距离越远时间越长，但有上限
+        const transitionTime = Math.min(800, distance * 2);
+        
+        // 使用tween进行平滑过渡
+        this.tweens.add({
+            targets: this.cameras.main,
+            scrollX: targetX - this.cameras.main.width / 2,
+            duration: transitionTime,
+            ease: 'Power2.easeOut',
+            onComplete: () => {
+                // 过渡完成后开始跟踪新目标
+                this.cameras.main.startFollow(targetPlayer, true, 0.1, 0.1);
+                this.cameraTransitioning = false;
+            }
         });
     }
     
@@ -363,13 +486,13 @@ class GameScene extends Phaser.Scene {
         this.cleanupObjects();
         this.spawnObjects();
         
-        this.distance = Math.max(0, (this.player.x - 200) / 10);
+        // 计算距离 - 基于最前面的玩家
+        const frontPlayer = this.getFrontmostPlayer();
+        this.distance = Math.max(0, (frontPlayer.x - 200) / 10);
         this.game.events.emit('distance-update', this.distance);
         
-        // 检查游戏结束条件
-        if (this.player.y > this.cameras.main.height + 100) {
-            this.gameOverHandler();
-        }
+        // 检查游戏结束条件 - 两个玩家都死亡才结束游戏
+        this.checkGameOverConditions();
         
         // 调试信息：确认游戏正在更新
         if (this.time.now % 2000 < 16) { // 每2秒一次
@@ -407,29 +530,183 @@ class GameScene extends Phaser.Scene {
     }
     
     updatePlayer() {
-        if (!this.player || !this.player.body) {
-            console.warn('Player or player body missing in updatePlayer');
-            return;
-        }
-        
         // 检查输入系统是否正常
-        if (!this.cursors || !this.wasd || !this.spaceKey || !this.shiftKey) {
+        if (!this.cursors || !this.wasd || !this.spaceKey || !this.shiftKey || !this.rKey || !this.tKey) {
             console.warn('Input system not properly initialized, reinitializing...');
             this.setupInput();
             return;
         }
         
-        const input = {
-            left: this.cursors.left.isDown || this.wasd.A.isDown,
-            right: this.cursors.right.isDown || this.wasd.D.isDown,
-            up: this.cursors.up.isDown || this.wasd.W.isDown,
-            down: this.cursors.down.isDown || this.wasd.S.isDown,
-            jump: this.spaceKey.isDown || this.cursors.up.isDown,
-            dash: this.shiftKey.isDown
-        };
+        // 更新玩家1
+        if (this.player1 && this.player1.body) {
+            const input1 = {
+                left: this.cursors.left.isDown,
+                right: this.cursors.right.isDown,
+                up: this.cursors.up.isDown,
+                down: this.cursors.down.isDown,
+                jump: this.spaceKey.isDown || this.cursors.up.isDown,
+                dash: this.shiftKey.isDown
+            };
+            
+            this.player1.handleInput(input1);
+            this.player1.update();
+        }
         
-        this.player.handleInput(input);
-        this.player.update();
+        // 更新玩家2
+        if (this.player2 && this.player2.body) {
+            const input2 = {
+                left: this.wasd.A.isDown,
+                right: this.wasd.D.isDown,
+                up: this.wasd.W.isDown,
+                down: this.wasd.S.isDown,
+                jump: this.rKey.isDown || this.wasd.W.isDown,
+                dash: this.tKey.isDown
+            };
+            
+            this.player2.handleInput(input2);
+            this.player2.update();
+        }
+        
+        // 检查复活机制
+        this.checkReviveInteraction();
+        
+        // 显示复活范围提示
+        this.updateReviveIndicator();
+        
+        // 更新玩家状态显示
+        this.updatePlayerStatusHUD();
+    }
+    
+    // 显示复活范围指示器
+    updateReviveIndicator() {
+        // 清理旧的指示器
+        if (this.reviveIndicator) {
+            this.reviveIndicator.destroy();
+            this.reviveIndicator = null;
+        }
+        
+        if (!this.player1 || !this.player2) return;
+        
+        const p1Dead = this.player1.isDead;
+        const p2Dead = this.player2.isDead;
+        
+        // 只有一个玩家死亡时显示指示器
+        if (p1Dead && !p2Dead) {
+            const distance = Phaser.Math.Distance.Between(
+                this.player1.x, this.player1.y,
+                this.player2.x, this.player2.y
+            );
+            
+            if (distance <= this.player2.reviveRange + 20) { // 在接近范围时显示
+                this.reviveIndicator = this.add.circle(
+                    this.player1.x, this.player1.y, 
+                    this.player2.reviveRange, 
+                    0x00FF00, 0.2
+                );
+                this.reviveIndicator.setStrokeStyle(2, 0x00FF00, 0.8);
+            }
+        } else if (p2Dead && !p1Dead) {
+            const distance = Phaser.Math.Distance.Between(
+                this.player1.x, this.player1.y,
+                this.player2.x, this.player2.y
+            );
+            
+            if (distance <= this.player1.reviveRange + 20) { // 在接近范围时显示
+                this.reviveIndicator = this.add.circle(
+                    this.player2.x, this.player2.y, 
+                    this.player1.reviveRange, 
+                    0x00FF00, 0.2
+                );
+                this.reviveIndicator.setStrokeStyle(2, 0x00FF00, 0.8);
+            }
+        }
+    }
+    
+    // 检查玩家间的复活交互
+    checkReviveInteraction() {
+        if (!this.player1 || !this.player2) return;
+        
+        // 添加调试信息
+        const p1Dead = this.player1.isDead;
+        const p2Dead = this.player2.isDead;
+        
+        // 玩家1复活玩家2
+        if (!p1Dead && p2Dead) {
+            const distance = Phaser.Math.Distance.Between(
+                this.player1.x, this.player1.y,
+                this.player2.x, this.player2.y
+            );
+            
+            if (distance <= this.player1.reviveRange) {
+                console.log(`玩家1尝试复活玩家2，距离: ${distance.toFixed(2)}`);
+                this.player1.attemptRevive(this.player2);
+            }
+        }
+        
+        // 玩家2复活玩家1
+        if (!p2Dead && p1Dead) {
+            const distance = Phaser.Math.Distance.Between(
+                this.player2.x, this.player2.y,
+                this.player1.x, this.player1.y
+            );
+            
+            if (distance <= this.player2.reviveRange) {
+                console.log(`玩家2尝试复活玩家1，距离: ${distance.toFixed(2)}`);
+                this.player2.attemptRevive(this.player1);
+            }
+        }
+    }
+    
+    // 更新玩家状态HUD显示
+    updatePlayerStatusHUD() {
+        if (typeof updateHUD === 'function') {
+            updateHUD({
+                player1Status: this.player1 && !this.player1.isDead ? 'alive' : 'dead',
+                player2Status: this.player2 && !this.player2.isDead ? 'alive' : 'dead'
+            });
+        }
+    }
+    
+    // 获取最前面的玩家用于距离计算和摄像头跟踪
+    getFrontmostPlayer() {
+        if (!this.player1 || !this.player2) {
+            return this.player1 || this.player2 || { x: 0 };
+        }
+        
+        // 如果其中一个玩家死亡，优先跟踪活着的玩家
+        if (this.player1.isDead && !this.player2.isDead) {
+            return this.player2;
+        }
+        if (this.player2.isDead && !this.player1.isDead) {
+            return this.player1;
+        }
+        
+        // 两个玩家都活着或都死亡时，跟踪最前面的
+        return this.player1.x >= this.player2.x ? this.player1 : this.player2;
+    }
+    
+    // 检查游戏结束条件
+    checkGameOverConditions() {
+        // 检查掉落死亡
+        if (this.player1 && this.player1.y > this.cameras.main.height + 100) {
+            if (!this.player1.isDead) {
+                this.player1.die();
+            }
+        }
+        
+        if (this.player2 && this.player2.y > this.cameras.main.height + 100) {
+            if (!this.player2.isDead) {
+                this.player2.die();
+            }
+        }
+        
+        // 游戏结束条件：两个玩家都死亡
+        const bothPlayersDead = (!this.player1 || this.player1.isDead) && 
+                               (!this.player2 || this.player2.isDead);
+        
+        if (bothPlayersDead) {
+            this.gameOverHandler();
+        }
     }
     
     updateWorld() {
@@ -608,6 +885,11 @@ class GameScene extends Phaser.Scene {
     }
     
     hitObstacle(player, obstacle) {
+        // 如果玩家已经死亡或无敌，不处理碰撞
+        if (player.isDead || (player.powerUps && player.powerUps.invincible && player.powerUps.invincible.active)) {
+            return;
+        }
+        
         this.effectSystem.createHitEffect(obstacle.x, obstacle.y);
         
         // 播放撞击音效
@@ -615,7 +897,8 @@ class GameScene extends Phaser.Scene {
             window.audioSystem.playSFX('hit');
         }
         
-        this.gameOverHandler();
+        // 让玩家死亡而不是直接游戏结束
+        player.die();
     }
     
     handleWallCollision(player, wall) {
